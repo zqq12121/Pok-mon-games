@@ -1,0 +1,761 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>口袋妖怪·绿野冒险</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #1a1d2b;
+    color: #fff;
+    font-family: "PingFang SC", "Microsoft YaHei", sans-serif;
+    display: flex; flex-direction: column; align-items: center;
+    min-height: 100vh; padding: 12px;
+  }
+  h1 { font-size: 20px; margin: 6px 0 10px; letter-spacing: 2px; color: #ffd95e; }
+  #wrap { position: relative; width: 768px; }
+  canvas { display: block; border-radius: 8px; box-shadow: 0 6px 30px rgba(0,0,0,.5); }
+  /* 世界 HUD */
+  #hud {
+    position: absolute; top: 8px; left: 8px; z-index: 5;
+    background: rgba(10,12,25,.78); border: 1px solid #3a4060;
+    border-radius: 8px; padding: 8px 10px; font-size: 13px; line-height: 1.5;
+    pointer-events: none; min-width: 170px;
+  }
+  #hud .bar { height: 6px; background: #333; border-radius: 3px; overflow: hidden; margin: 2px 0 4px; }
+  #hud .bar i { display: block; height: 100%; background: #4caf50; }
+  #worldBtns { position: absolute; top: 8px; right: 8px; z-index: 5; display: flex; gap: 6px; }
+  .wbtn {
+    background: rgba(10,12,25,.78); border: 1px solid #3a4060; color: #cfd6ff;
+    border-radius: 6px; padding: 5px 10px; font-size: 13px; cursor: pointer;
+  }
+  .wbtn:hover { background: #2c3354; }
+  #toast {
+    position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%);
+    background: rgba(10,12,25,.85); border: 1px solid #3a4060; border-radius: 8px;
+    padding: 8px 16px; font-size: 14px; z-index: 6; display: none; white-space: nowrap;
+  }
+  /* 覆盖层(开局选择/队伍/背包) */
+  .overlay {
+    position: absolute; inset: 0; z-index: 20; display: none;
+    background: rgba(8,10,20,.88); border-radius: 8px;
+    flex-direction: column; align-items: center; justify-content: center; gap: 14px;
+  }
+  .overlay h2 { color: #ffd95e; font-size: 18px; }
+  .cardRow { display: flex; gap: 16px; }
+  .mcard {
+    width: 150px; background: #20253f; border: 2px solid #3a4060; border-radius: 12px;
+    padding: 14px; text-align: center; cursor: pointer; transition: .15s;
+  }
+  .mcard:hover { border-color: #ffd95e; transform: translateY(-4px); }
+  .mcard .sp { font-size: 52px; }
+  .mcard .nm { font-weight: bold; margin-top: 6px; }
+  .mcard .tp { font-size: 12px; color: #9aa3cc; margin-top: 2px; }
+  .listBox { width: 560px; max-height: 380px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
+  .pRow {
+    background: #20253f; border: 1px solid #3a4060; border-radius: 8px;
+    padding: 10px 14px; display: flex; align-items: center; gap: 12px; font-size: 14px;
+  }
+  .pRow .sp { font-size: 30px; }
+  .pRow .grow { flex: 1; }
+  .pRow .bar { height: 7px; background: #333; border-radius: 4px; overflow: hidden; margin-top: 4px; }
+  .pRow .bar i { display: block; height: 100%; background: #4caf50; }
+  .pRow button { margin-left: 6px; }
+  .obtn {
+    background: #34406e; border: 1px solid #5a69a8; color: #fff; border-radius: 6px;
+    padding: 5px 12px; cursor: pointer; font-size: 13px;
+  }
+  .obtn:hover { background: #445290; }
+  /* 战斗界面 */
+  #battle {
+    position: absolute; inset: 0; z-index: 10; display: none; border-radius: 8px;
+    background: linear-gradient(#8ecbe8 0%, #b8e3f5 45%, #8fce6f 45.2%, #6db04e 100%);
+    color: #222; overflow: hidden;
+  }
+  .platform { position: absolute; background: rgba(60,120,50,.45); border-radius: 50%; }
+  #enemyPlat { width: 220px; height: 56px; right: 60px; top: 175px; }
+  #myPlat { width: 250px; height: 62px; left: 50px; top: 318px; }
+  #enemySprite { position: absolute; right: 125px; top: 88px; font-size: 88px; filter: drop-shadow(0 6px 6px rgba(0,0,0,.25)); transition: .2s; }
+  #mySprite { position: absolute; left: 115px; top: 218px; font-size: 104px; transform: scaleX(-1); filter: drop-shadow(0 6px 6px rgba(0,0,0,.25)); transition: .2s; }
+  .info {
+    position: absolute; background: #f5f1de; border: 3px solid #4a4a3a; border-radius: 10px;
+    padding: 8px 12px; width: 250px; font-size: 14px;
+  }
+  #enemyInfo { left: 26px; top: 26px; }
+  #myInfo { right: 26px; top: 268px; }
+  .info .nm { font-weight: bold; }
+  .info .lv { float: right; color: #555; }
+  .info .hpOuter { background: #5a5a4a; border-radius: 6px; padding: 2px 4px; margin-top: 5px; display: flex; align-items: center; gap: 4px; }
+  .info .hpLabel { color: #ffcb3d; font-size: 10px; font-weight: bold; }
+  .info .hpBar { flex: 1; height: 8px; background: #3a3a30; border-radius: 4px; overflow: hidden; }
+  .info .hpBar i { display: block; height: 100%; background: #4caf50; transition: width .4s; }
+  .info .hpNum { font-size: 12px; text-align: right; margin-top: 3px; color: #444; }
+  .info .expBar { height: 4px; background: #ddd; border-radius: 2px; margin-top: 4px; overflow: hidden; }
+  .info .expBar i { display: block; height: 100%; background: #42a5f5; }
+  #msgBox {
+    position: absolute; left: 0; right: 0; bottom: 0; height: 118px;
+    background: #2b3150; border-top: 4px solid #1a1d35; color: #fff;
+    padding: 14px 18px; font-size: 16px; line-height: 1.6;
+  }
+  #btlMenu {
+    position: absolute; right: 10px; bottom: 10px; width: 300px; height: 98px;
+    display: grid; grid-template-columns: 1fr 1fr; gap: 8px;
+  }
+  #btlMenu button, .moveBtn {
+    background: #f5f1de; border: 2px solid #4a4a3a; border-radius: 8px;
+    font-size: 15px; cursor: pointer; color: #222; font-family: inherit;
+  }
+  #btlMenu button:hover, .moveBtn:hover { background: #ffe9a8; }
+  #moveMenu {
+    position: absolute; left: 10px; right: 10px; bottom: 10px; height: 98px;
+    display: none; grid-template-columns: 1fr 1fr; gap: 8px;
+  }
+  .moveBtn small { color: #777; }
+  #note { color: #8a92b8; font-size: 12px; margin-top: 10px; text-align: center; line-height: 1.7; }
+</style>
+</head>
+<body>
+<h1>⚡ 口袋妖怪 · 绿野冒险</h1>
+<div id="wrap">
+  <canvas id="cv" width="768" height="512"></canvas>
+
+  <div id="hud"></div>
+  <div id="worldBtns">
+    <button class="wbtn" onclick="openParty(false)">队伍</button>
+    <button class="wbtn" onclick="openBag()">背包</button>
+    <button class="wbtn" onclick="saveGame()">存档</button>
+    <button class="wbtn" onclick="loadGame()">读档</button>
+  </div>
+  <div id="toast"></div>
+
+  <!-- 开局选择 -->
+  <div id="starter" class="overlay">
+    <h2>欢迎来到绿野地区！请选择你的初始伙伴</h2>
+    <div class="cardRow" id="starterRow"></div>
+  </div>
+
+  <!-- 队伍 / 背包 通用面板 -->
+  <div id="panel" class="overlay">
+    <h2 id="panelTitle"></h2>
+    <div class="listBox" id="panelList"></div>
+    <button class="obtn" onclick="closePanel()">关 闭</button>
+  </div>
+
+  <!-- 战斗 -->
+  <div id="battle">
+    <div class="platform" id="enemyPlat"></div>
+    <div class="platform" id="myPlat"></div>
+    <div id="enemySprite"></div>
+    <div id="mySprite"></div>
+    <div class="info" id="enemyInfo">
+      <span class="nm"></span><span class="lv"></span>
+      <div class="hpOuter"><span class="hpLabel">HP</span><div class="hpBar"><i></i></div></div>
+    </div>
+    <div class="info" id="myInfo">
+      <span class="nm"></span><span class="lv"></span>
+      <div class="hpOuter"><span class="hpLabel">HP</span><div class="hpBar"><i></i></div></div>
+      <div class="hpNum"></div>
+      <div class="expBar"><i></i></div>
+    </div>
+    <div id="msgBox"><span id="msgText"></span></div>
+    <div id="btlMenu">
+      <button onclick="chooseFight()">战 斗</button>
+      <button onclick="chooseBag()">背 包</button>
+      <button onclick="choosePoke()">宝可梦</button>
+      <button onclick="chooseRun()">逃 跑</button>
+    </div>
+    <div id="moveMenu"></div>
+  </div>
+</div>
+<div id="note">
+  方向键 / WASD 移动 ｜ 浅草丛遇低级野怪，深草丛遇高级野怪（小心稀有的圣焰龙！）｜ 走到 🏥 可治疗全队 ｜ 战胜野怪随机掉落道具
+</div>
+
+<script>
+/* ================= 数据 ================= */
+const TILE = 32;
+const MAP_STR = [
+"TTTTTTTTTTTTTTTTTTTTTTTT",
+"TGGGGGG..T......GGGGGGGT",
+"TGGGGGG..T......GGGGGGGT",
+"TGGGGGG.........GGGGGGGT",
+"TT...............TT...TT",
+"T...H....WWWW.......F..T",
+"T........WWWW....FF.F..T",
+"T...TT...WWWW.....F....T",
+"T...TT..........TT.....T",
+"T.......TT......TT.....T",
+"Tgggg...TT.............T",
+"Tgggggg......gggggg....T",
+"Tgggggg......gggggg....T",
+"Tgggggg......gggggg....T",
+"T......................T",
+"TTTTTTTTTTTTTTTTTTTTTTTT",
+];
+const MAP = MAP_STR.map(r => r.split(""));
+const MAP_W = MAP[0].length, MAP_H = MAP.length;
+const HEAL_POS = { x: 4, y: 5 };
+
+// 属性克制表 [攻击方][防御方] = 倍率，未列出为 1
+const TYPE_CHART = {
+  "火": { "草": 2, "水": 0.5, "火": 0.5, "岩": 0.5 },
+  "水": { "火": 2, "岩": 2, "草": 0.5, "水": 0.5 },
+  "草": { "水": 2, "岩": 2, "火": 0.5, "草": 0.5, "飞": 0.5 },
+  "电": { "水": 2, "飞": 2, "草": 0.5, "电": 0.5, "岩": 0.5 },
+  "岩": { "火": 2, "飞": 2, "草": 0.5 },
+  "飞": { "草": 2, "电": 0.5, "岩": 0.5 },
+  "普": { "岩": 0.5 },
+};
+const TYPE_COLOR = { "火":"#ff7043", "水":"#42a5f5", "草":"#66bb6a", "电":"#ffd54f", "岩":"#a1887f", "飞":"#90caf9", "普":"#bdbdbd" };
+
+const MOVES = {
+  "撞击":     { type:"普", power:35 }, "抓挠": { type:"普", power:40 },
+  "猛撞":     { type:"普", power:70 }, "终极冲击": { type:"普", power:95 },
+  "火花":     { type:"火", power:40 }, "火焰轮": { type:"火", power:65 }, "烈焰冲": { type:"火", power:90 },
+  "水枪":     { type:"水", power:40 }, "水流尾": { type:"水", power:65 }, "水炮":   { type:"水", power:90 },
+  "藤鞭":     { type:"草", power:40 }, "飞叶快刀": { type:"草", power:65 }, "太阳光线": { type:"草", power:90 },
+  "电击":     { type:"电", power:40 }, "电光束": { type:"电", power:65 }, "十万伏特": { type:"电", power:90 },
+  "落石":     { type:"岩", power:50 }, "岩崩":   { type:"岩", power:75 },
+  "啄":       { type:"飞", power:35 }, "翅膀攻击": { type:"飞", power:55 }, "空气斩": { type:"飞", power:75 },
+  "龙之怒焰": { type:"火", power:110 },
+};
+
+// 图鉴：base = {hp,atk,def,spd}；learn = [[等级,招式]...]；evo = [等级, 进化目标]
+const DEX = {
+  "小火狐":   { sp:"🦊", type:"火", base:{hp:44,atk:52,def:43,spd:65}, catch:.45, learn:[[1,"抓挠"],[1,"火花"],[9,"火焰轮"],[15,"猛撞"],[22,"烈焰冲"]], evo:[16,"烈焰狐"] },
+  "烈焰狐":   { sp:"🦊", type:"火", base:{hp:62,atk:74,def:60,spd:88}, catch:.15, learn:[[1,"抓挠"],[1,"火焰轮"],[22,"烈焰冲"],[30,"终极冲击"]] },
+  "水水獭":   { sp:"🦦", type:"水", base:{hp:50,atk:48,def:50,spd:55}, catch:.45, learn:[[1,"撞击"],[1,"水枪"],[9,"水流尾"],[15,"猛撞"],[22,"水炮"]], evo:[16,"浪涛獭"] },
+  "浪涛獭":   { sp:"🦦", type:"水", base:{hp:70,atk:70,def:70,spd:72}, catch:.15, learn:[[1,"撞击"],[1,"水流尾"],[22,"水炮"],[30,"终极冲击"]] },
+  "草叶蛙":   { sp:"🐸", type:"草", base:{hp:46,atk:50,def:48,spd:58}, catch:.45, learn:[[1,"撞击"],[1,"藤鞭"],[9,"飞叶快刀"],[15,"猛撞"],[22,"太阳光线"]], evo:[16,"荆棘蛙"] },
+  "荆棘蛙":   { sp:"🐸", type:"草", base:{hp:66,atk:72,def:66,spd:76}, catch:.15, learn:[[1,"撞击"],[1,"飞叶快刀"],[22,"太阳光线"],[30,"终极冲击"]] },
+  "电气鼠":   { sp:"🐭", type:"电", base:{hp:35,atk:55,def:35,spd:90}, catch:.4,  learn:[[1,"抓挠"],[1,"电击"],[10,"电光束"],[20,"十万伏特"]], evo:[20,"雷光鼠"] },
+  "雷光鼠":   { sp:"🐹", type:"电", base:{hp:60,atk:80,def:55,spd:110}, catch:.1, learn:[[1,"抓挠"],[1,"电光束"],[20,"十万伏特"],[28,"终极冲击"]] },
+  "飞羽雀":   { sp:"🐦", type:"飞", base:{hp:40,atk:45,def:40,spd:70}, catch:.5,  learn:[[1,"啄"],[8,"翅膀攻击"],[16,"空气斩"]], evo:[18,"疾风鹰"] },
+  "疾风鹰":   { sp:"🦅", type:"飞", base:{hp:65,atk:75,def:60,spd:100}, catch:.12, learn:[[1,"啄"],[1,"翅膀攻击"],[16,"空气斩"],[26,"终极冲击"]] },
+  "毛毛虫":   { sp:"🐛", type:"草", base:{hp:45,atk:30,def:35,spd:45}, catch:.6,  learn:[[1,"撞击"],[5,"藤鞭"]], evo:[10,"彩翼蝶"] },
+  "彩翼蝶":   { sp:"🦋", type:"草", base:{hp:60,atk:55,def:50,spd:70}, catch:.2,  learn:[[1,"撞击"],[1,"藤鞭"],[12,"飞叶快刀"],[18,"空气斩"],[24,"太阳光线"]] },
+  "小蝙蝠":   { sp:"🦇", type:"飞", base:{hp:40,atk:45,def:35,spd:55}, catch:.5,  learn:[[1,"撞击"],[6,"啄"],[14,"翅膀攻击"],[22,"空气斩"]] },
+  "岩石龟":   { sp:"🐢", type:"岩", base:{hp:55,atk:50,def:80,spd:25}, catch:.4,  learn:[[1,"撞击"],[7,"落石"],[17,"猛撞"],[24,"岩崩"]] },
+  "火蜥蜴":   { sp:"🦎", type:"火", base:{hp:48,atk:58,def:44,spd:60}, catch:.35, learn:[[1,"抓挠"],[1,"火花"],[12,"火焰轮"],[22,"烈焰冲"]] },
+  "河马泡":   { sp:"🦛", type:"水", base:{hp:70,atk:55,def:55,spd:30}, catch:.35, learn:[[1,"撞击"],[1,"水枪"],[13,"水流尾"],[23,"水炮"]] },
+  "藤蔓花":   { sp:"🌺", type:"草", base:{hp:52,atk:50,def:55,spd:40}, catch:.4,  learn:[[1,"撞击"],[1,"藤鞭"],[12,"飞叶快刀"],[22,"太阳光线"]] },
+  "电磁球":   { sp:"⚡", type:"电", base:{hp:40,atk:60,def:50,spd:80}, catch:.3,  learn:[[1,"撞击"],[1,"电击"],[14,"电光束"],[24,"十万伏特"]] },
+  "圣焰龙":   { sp:"🐉", type:"火", base:{hp:85,atk:95,def:80,spd:95}, catch:.06, learn:[[1,"火焰轮"],[1,"龙之怒焰"],[20,"烈焰冲"],[30,"终极冲击"]] },
+};
+
+const ENC_LOW  = [["毛毛虫",30],["飞羽雀",25],["电气鼠",15],["小蝙蝠",15],["藤蔓花",10],["岩石龟",5]];
+const ENC_HIGH = [["小蝙蝠",20],["火蜥蜴",18],["河马泡",18],["电磁球",16],["岩石龟",14],["飞羽雀",12],["圣焰龙",2]];
+const ITEMS = { "精灵球": "投掷捕捉野生宝可梦", "伤药": "恢复 40 HP", "超级伤药": "恢复 100 HP" };
+
+/* ================= 工具 ================= */
+const $ = id => document.getElementById(id);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const rnd = n => Math.floor(Math.random() * n);
+const pickWeighted = tbl => {
+  let total = tbl.reduce((s, e) => s + e[1], 0), r = Math.random() * total;
+  for (const [name, w] of tbl) { if ((r -= w) < 0) return name; }
+  return tbl[0][0];
+};
+
+function calcStats(name, level) {
+  const b = DEX[name].base;
+  return {
+    maxHp: Math.floor(b.hp * 2 * level / 100) + level + 10,
+    atk: Math.floor(b.atk * level / 50) + 5,
+    def: Math.floor(b.def * level / 50) + 5,
+    spd: Math.floor(b.spd * level / 50) + 5,
+  };
+}
+function movesAtLevel(name, level) {
+  return DEX[name].learn.filter(([lv]) => lv <= level).map(([, m]) => m).slice(-4);
+}
+function makeMon(name, level) {
+  const s = calcStats(name, level);
+  return { name, level, exp: 0, ...s, hp: s.maxHp, moves: movesAtLevel(name, level) };
+}
+const expNeed = m => m.level * m.level * 5;
+
+/* ================= 游戏状态 ================= */
+let G = {
+  px: 12, py: 14, dir: "down",
+  party: [], box: [],
+  bag: { "精灵球": 8, "伤药": 4, "超级伤药": 1 },
+  state: "starter",   // starter | world | battle | panel
+};
+let B = null; // 战斗上下文
+
+/* ================= 地图渲染 ================= */
+const cv = $("cv"), ctx = cv.getContext("2d");
+let tick = 0;
+
+function drawTile(x, y, c) {
+  const px = x * TILE, py = y * TILE;
+  ctx.font = "24px serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  if (c === "T") {
+    ctx.fillStyle = "#3f7d36"; ctx.fillRect(px, py, TILE, TILE);
+    ctx.fillText("🌲", px + TILE/2, py + TILE/2 + 1);
+  } else if (c === "W") {
+    ctx.fillStyle = "#3b82c4"; ctx.fillRect(px, py, TILE, TILE);
+    ctx.fillStyle = "rgba(255,255,255," + (0.12 + 0.08 * Math.sin(tick/20 + x + y)) + ")";
+    ctx.fillRect(px + 4, py + 10 + 3*Math.sin(tick/15 + x*2), TILE - 8, 3);
+  } else if (c === "g" || c === "G") {
+    ctx.fillStyle = c === "g" ? "#5aa845" : "#2e7d32"; ctx.fillRect(px, py, TILE, TILE);
+    ctx.fillStyle = c === "g" ? "#4a9038" : "#1b5e20";
+    for (let i = 0; i < 3; i++) ctx.fillRect(px + 4 + i*10, py + 8, 4, TILE - 14);
+  } else if (c === "F") {
+    ctx.fillStyle = "#7ec850"; ctx.fillRect(px, py, TILE, TILE);
+    ctx.font = "18px serif"; ctx.fillText("🌼", px + TILE/2, py + TILE/2);
+  } else if (c === "H") {
+    ctx.fillStyle = "#e8d8b0"; ctx.fillRect(px, py, TILE, TILE);
+    ctx.fillText("🏥", px + TILE/2, py + TILE/2);
+  } else {
+    ctx.fillStyle = ((x + y) % 2) ? "#d9c27e" : "#d2bb76"; ctx.fillRect(px, py, TILE, TILE);
+  }
+}
+
+function render() {
+  tick++;
+  for (let y = 0; y < MAP_H; y++)
+    for (let x = 0; x < MAP_W; x++)
+      drawTile(x, y, MAP[y][x]);
+  // 玩家
+  const px = G.px * TILE + TILE/2, py = G.py * TILE + TILE/2;
+  ctx.fillStyle = "rgba(0,0,0,.25)";
+  ctx.beginPath(); ctx.ellipse(px, py + 11, 10, 4, 0, 0, Math.PI*2); ctx.fill();
+  ctx.font = "26px serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  ctx.fillText("🧒", px, py - 2);
+  requestAnimationFrame(render);
+}
+
+/* ================= HUD / 提示 ================= */
+function updateHud() {
+  const m = G.party[0];
+  if (!m) { $("hud").innerHTML = ""; return; }
+  $("hud").innerHTML =
+    `<b>${DEX[m.name].sp} ${m.name}</b> Lv.${m.level}` +
+    `<div class="bar"><i style="width:${m.hp/m.maxHp*100}%;background:${hpColor(m)}"></i></div>` +
+    `HP ${m.hp}/${m.maxHp} ｜ 队伍 ${G.party.length}/6<br>` +
+    `🔴 精灵球×${G.bag["精灵球"]} 🧪 伤药×${G.bag["伤药"]} 💊 超伤×${G.bag["超级伤药"]}`;
+}
+const hpColor = m => m.hp / m.maxHp > .5 ? "#4caf50" : m.hp / m.maxHp > .2 ? "#ffb300" : "#e53935";
+
+let toastTimer = null;
+function toast(t, ms = 1800) {
+  $("toast").textContent = t; $("toast").style.display = "block";
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => $("toast").style.display = "none", ms);
+}
+
+/* ================= 移动与遇敌 ================= */
+let lastMove = 0;
+const KEYDIR = { ArrowUp:[0,-1], ArrowDown:[0,1], ArrowLeft:[-1,0], ArrowRight:[1,0], w:[0,-1], s:[0,1], a:[-1,0], d:[1,0] };
+window.addEventListener("keydown", e => {
+  if (G.state !== "world") return;
+  const d = KEYDIR[e.key];
+  if (!d) return;
+  e.preventDefault();
+  const now = Date.now();
+  if (now - lastMove < 140) return;
+  lastMove = now;
+  const nx = G.px + d[0], ny = G.py + d[1];
+  if (nx < 0 || ny < 0 || nx >= MAP_W || ny >= MAP_H) return;
+  const c = MAP[ny][nx];
+  if (c === "T" || c === "W") return;
+  G.px = nx; G.py = ny;
+  if (c === "H") {
+    G.party.forEach(m => m.hp = m.maxHp);
+    updateHud(); toast("💖 全队已恢复！");
+  } else if (c === "g" && Math.random() < 0.15) {
+    startBattle(makeMon(pickWeighted(ENC_LOW), 2 + rnd(4)));
+  } else if (c === "G" && Math.random() < 0.18) {
+    const name = pickWeighted(ENC_HIGH);
+    startBattle(makeMon(name, name === "圣焰龙" ? 15 + rnd(4) : 7 + rnd(6)));
+  }
+});
+
+/* ================= 战斗 ================= */
+async function msg(t, ms = 1100) { $("msgText").textContent = t; await sleep(ms); }
+function setMenus(main, moves) {
+  $("btlMenu").style.display = main ? "grid" : "none";
+  $("moveMenu").style.display = moves ? "grid" : "none";
+}
+function refreshBattleUI() {
+  const e = B.enemy, m = B.mine;
+  const eI = $("enemyInfo"), mI = $("myInfo");
+  eI.querySelector(".nm").textContent = e.name;
+  eI.querySelector(".lv").textContent = "Lv." + e.level;
+  eI.querySelector(".hpBar i").style.width = (e.hp / e.maxHp * 100) + "%";
+  eI.querySelector(".hpBar i").style.background = hpColor(e);
+  mI.querySelector(".nm").textContent = m.name;
+  mI.querySelector(".lv").textContent = "Lv." + m.level;
+  mI.querySelector(".hpBar i").style.width = (m.hp / m.maxHp * 100) + "%";
+  mI.querySelector(".hpBar i").style.background = hpColor(m);
+  mI.querySelector(".hpNum").textContent = `${m.hp} / ${m.maxHp}`;
+  mI.querySelector(".expBar i").style.width = (m.exp / expNeed(m) * 100) + "%";
+  $("enemySprite").textContent = DEX[e.name].sp;
+  $("mySprite").textContent = DEX[m.name].sp;
+}
+
+async function startBattle(enemy) {
+  G.state = "battle";
+  const alive = G.party.find(m => m.hp > 0);
+  B = { enemy, mine: alive, busy: true };
+  $("battle").style.display = "block";
+  setMenus(false, false);
+  refreshBattleUI();
+  await msg(`野生的 ${enemy.name} 出现了！（Lv.${enemy.level}）`, 1300);
+  await msg(`上吧！${B.mine.name}！`, 900);
+  playerTurn();
+}
+function playerTurn() {
+  B.busy = false;
+  setMenus(true, false);
+  msg(`${B.mine.name} 要做什么？`, 0);
+}
+
+function dmgCalc(atkMon, defMon, moveName) {
+  const mv = MOVES[moveName];
+  const eff = (TYPE_CHART[mv.type] || {})[DEX[defMon.name].type] ?? 1;
+  const stab = DEX[atkMon.name].type === mv.type ? 1.5 : 1;
+  const base = ((2 * atkMon.level / 5 + 2) * mv.power * atkMon.atk / Math.max(1, defMon.def)) / 50 + 2;
+  return { dmg: Math.max(1, Math.floor(base * stab * eff * (0.85 + Math.random() * 0.15))), eff };
+}
+async function doAttack(atkMon, defMon, moveName, isMine) {
+  const sprite = $(isMine ? "mySprite" : "enemySprite");
+  const target = $(isMine ? "enemySprite" : "mySprite");
+  await msg(`${atkMon.name} 使用了 ${moveName}！`, 700);
+  sprite.style.transform = (isMine ? "scaleX(-1) " : "") + "translateX(" + (isMine ? -18 : 18) + "px)";
+  await sleep(180);
+  sprite.style.transform = isMine ? "scaleX(-1)" : "";
+  const { dmg, eff } = dmgCalc(atkMon, defMon, moveName);
+  defMon.hp = Math.max(0, defMon.hp - dmg);
+  target.style.filter = "brightness(3)";
+  await sleep(150);
+  target.style.filter = "drop-shadow(0 6px 6px rgba(0,0,0,.25))";
+  refreshBattleUI();
+  if (eff > 1) await msg("效果拔群！", 800);
+  else if (eff < 1) await msg("效果不太理想……", 800);
+  else await sleep(350);
+}
+
+function chooseFight() {
+  if (B.busy) return;
+  const mm = $("moveMenu"); mm.innerHTML = "";
+  B.mine.moves.forEach(name => {
+    const mv = MOVES[name];
+    const b = document.createElement("button");
+    b.className = "moveBtn";
+    b.innerHTML = `${name} <small>${mv.type}·威力${mv.power}</small>`;
+    b.style.borderColor = TYPE_COLOR[mv.type];
+    b.onclick = () => playerMove(name);
+    mm.appendChild(b);
+  });
+  const back = document.createElement("button");
+  back.className = "moveBtn"; back.textContent = "↩ 返回";
+  back.onclick = () => { setMenus(true, false); };
+  mm.appendChild(back);
+  setMenus(false, true);
+}
+
+async function playerMove(moveName) {
+  if (B.busy) return;
+  B.busy = true; setMenus(false, false);
+  const m = B.mine, e = B.enemy;
+  const order = m.spd >= e.spd ? [[m, e, moveName, true], [e, m, null, false]] : [[e, m, null, false], [m, e, moveName, true]];
+  for (const [a, d, mv, isMine] of order) {
+    if (a.hp <= 0) continue;
+    await doAttack(a, d, mv || e.moves[rnd(e.moves.length)], isMine);
+    if (d.hp <= 0) { await onFaint(d, isMine); return; }
+  }
+  playerTurn();
+}
+
+async function onFaint(fainted, byMine) {
+  $(byMine ? "enemySprite" : "mySprite").style.filter = "grayscale(1) opacity(.3)";
+  await msg(`${fainted.name} 倒下了！`, 1000);
+  $(byMine ? "enemySprite" : "mySprite").style.filter = "drop-shadow(0 6px 6px rgba(0,0,0,.25))";
+  if (byMine) {  // 打赢了
+    await gainExp();
+    await dropLoot();
+    endBattle();
+  } else {       // 我方倒下
+    const next = G.party.find(m => m.hp > 0);
+    if (next) {
+      B.mine = next;
+      refreshBattleUI();
+      await msg(`上吧！${next.name}！`, 900);
+      playerTurn();
+    } else {
+      await msg("你的宝可梦全都失去了战斗能力……", 1300);
+      await msg("你眼前一黑，被送回了治疗中心。", 1300);
+      G.party.forEach(m => m.hp = m.maxHp);
+      G.px = HEAL_POS.x; G.py = HEAL_POS.y + 1;
+      endBattle();
+    }
+  }
+}
+
+async function gainExp() {
+  const m = B.mine;
+  let gained = Math.floor(B.enemy.level * 12 * (B.enemy.name === "圣焰龙" ? 2 : 1));
+  await msg(`${m.name} 获得了 ${gained} 点经验值！`, 1000);
+  m.exp += gained;
+  while (m.exp >= expNeed(m)) {
+    m.exp -= expNeed(m);
+    m.level++;
+    const old = { maxHp: m.maxHp };
+    const s = calcStats(m.name, m.level);
+    Object.assign(m, s);
+    m.hp = Math.min(m.maxHp, m.hp + (m.maxHp - old.maxHp));
+    refreshBattleUI();
+    await msg(`${m.name} 升到了 Lv.${m.level}！`, 1000);
+    // 学新招
+    for (const [lv, mvName] of DEX[m.name].learn) {
+      if (lv === m.level && !m.moves.includes(mvName)) {
+        if (m.moves.length >= 4) m.moves.shift();
+        m.moves.push(mvName);
+        await msg(`${m.name} 学会了 ${mvName}！`, 1000);
+      }
+    }
+    // 进化
+    const evo = DEX[m.name].evo;
+    if (evo && m.level >= evo[0]) {
+      const oldName = m.name;
+      m.name = evo[1];
+      const s2 = calcStats(m.name, m.level);
+      const ratio = m.hp / m.maxHp;
+      Object.assign(m, s2);
+      m.hp = Math.max(1, Math.floor(s2.maxHp * ratio));
+      m.moves = [...new Set([...m.moves, ...movesAtLevel(m.name, m.level)])].slice(-4);
+      refreshBattleUI();
+      await msg(`恭喜！${oldName} 进化成了 ${m.name}！✨`, 1600);
+    }
+  }
+}
+
+async function dropLoot() {
+  const r = Math.random();
+  if (r < 0.35) { G.bag["精灵球"]++; await msg("捡到了 1 个精灵球！", 900); }
+  else if (r < 0.55) { G.bag["伤药"]++; await msg("捡到了 1 瓶伤药！", 900); }
+  else if (r < 0.62) { G.bag["超级伤药"]++; await msg("捡到了 1 瓶超级伤药！", 900); }
+}
+
+function endBattle() {
+  B = null;
+  $("battle").style.display = "none";
+  G.state = "world";
+  updateHud();
+}
+
+/* ---- 战斗-背包 ---- */
+function chooseBag() {
+  if (B.busy) return;
+  const mm = $("moveMenu"); mm.innerHTML = "";
+  const mk = (label, fn, disabled) => {
+    const b = document.createElement("button");
+    b.className = "moveBtn"; b.innerHTML = label;
+    if (disabled) { b.style.opacity = .4; } else b.onclick = fn;
+    mm.appendChild(b);
+  };
+  mk(`🔴 精灵球 ×${G.bag["精灵球"]}`, throwBall, G.bag["精灵球"] <= 0);
+  mk(`🧪 伤药 ×${G.bag["伤药"]} <small>+40</small>`, () => usePotion("伤药", 40), G.bag["伤药"] <= 0);
+  mk(`💊 超级伤药 ×${G.bag["超级伤药"]} <small>+100</small>`, () => usePotion("超级伤药", 100), G.bag["超级伤药"] <= 0);
+  mk("↩ 返回", () => setMenus(true, false));
+  setMenus(false, true);
+}
+
+async function throwBall() {
+  if (B.busy) return;
+  B.busy = true; setMenus(false, false);
+  G.bag["精灵球"]--;
+  const e = B.enemy;
+  await msg(`扔出了精灵球！`, 800);
+  $("enemySprite").textContent = "🔴";
+  $("enemySprite").style.transform = "scale(.5)";
+  // 摇晃
+  for (let i = 0; i < 3; i++) {
+    $("enemySprite").style.transform = "scale(.5) rotate(" + (i%2 ? 15 : -15) + "deg)";
+    await msg("…………", 600);
+  }
+  const hpFactor = 1 - (e.hp / e.maxHp) * 0.7;
+  const chance = Math.min(0.95, DEX[e.name].catch * hpFactor * 1.6);
+  if (Math.random() < chance) {
+    await msg(`太好了！${e.name} 被捕捉到了！🎉`, 1500);
+    e.hp = Math.max(1, e.hp);
+    if (G.party.length < 6) { G.party.push(e); await msg(`${e.name} 加入了你的队伍！`, 1100); }
+    else { G.box.push(e); await msg(`队伍已满，${e.name} 被传送到了仓库。`, 1100); }
+    endBattle();
+  } else {
+    $("enemySprite").textContent = DEX[e.name].sp;
+    $("enemySprite").style.transform = "";
+    await msg(`可恶！${e.name} 挣脱了出来！`, 1000);
+    // 敌方行动
+    await doAttack(e, B.mine, e.moves[rnd(e.moves.length)], false);
+    if (B.mine.hp <= 0) { await onFaint(B.mine, false); return; }
+    playerTurn();
+  }
+}
+
+async function usePotion(item, heal) {
+  if (B.busy) return;
+  const m = B.mine;
+  if (m.hp >= m.maxHp) { msg(`${m.name} 的 HP 已满！`, 0); return; }
+  B.busy = true; setMenus(false, false);
+  G.bag[item]--;
+  m.hp = Math.min(m.maxHp, m.hp + heal);
+  refreshBattleUI();
+  await msg(`${m.name} 恢复了 HP！`, 900);
+  const e = B.enemy;
+  await doAttack(e, m, e.moves[rnd(e.moves.length)], false);
+  if (m.hp <= 0) { await onFaint(m, false); return; }
+  playerTurn();
+}
+
+/* ---- 战斗-换宝可梦 ---- */
+function choosePoke() {
+  if (B.busy) return;
+  openParty(true);
+}
+async function switchTo(idx) {
+  const target = G.party[idx];
+  if (target === B.mine) { toast("它已经在场上了！"); return; }
+  if (target.hp <= 0) { toast("它没有战斗能力了！"); return; }
+  closePanel();
+  B.busy = true; setMenus(false, false);
+  await msg(`回来吧 ${B.mine.name}！上吧 ${target.name}！`, 1100);
+  B.mine = target;
+  refreshBattleUI();
+  const e = B.enemy;
+  await doAttack(e, B.mine, e.moves[rnd(e.moves.length)], false);
+  if (B.mine.hp <= 0) { await onFaint(B.mine, false); return; }
+  playerTurn();
+}
+
+async function chooseRun() {
+  if (B.busy) return;
+  B.busy = true; setMenus(false, false);
+  const chance = 0.5 + (B.mine.spd - B.enemy.spd) * 0.02;
+  if (Math.random() < chance) {
+    await msg("成功逃跑了！", 900);
+    endBattle();
+  } else {
+    await msg("没能逃掉！", 800);
+    const e = B.enemy;
+    await doAttack(e, B.mine, e.moves[rnd(e.moves.length)], false);
+    if (B.mine.hp <= 0) { await onFaint(B.mine, false); return; }
+    playerTurn();
+  }
+}
+
+/* ================= 面板（队伍/背包） ================= */
+function openParty(inBattle) {
+  if (!inBattle && G.state !== "world") return;
+  if (!inBattle) G.state = "panel";
+  $("panelTitle").textContent = inBattle ? "选择要替换上场的宝可梦" : "我的队伍";
+  const list = $("panelList"); list.innerHTML = "";
+  G.party.forEach((m, i) => {
+    const row = document.createElement("div");
+    row.className = "pRow";
+    row.innerHTML =
+      `<span class="sp">${DEX[m.name].sp}</span>` +
+      `<div class="grow"><b>${m.name}</b> Lv.${m.level} <span style="color:${TYPE_COLOR[DEX[m.name].type]}">[${DEX[m.name].type}]</span>` +
+      `<div class="bar"><i style="width:${m.hp/m.maxHp*100}%;background:${hpColor(m)}"></i></div>` +
+      `<small>HP ${m.hp}/${m.maxHp} ｜ 攻${m.atk} 防${m.def} 速${m.spd} ｜ ${m.moves.join("、")}</small></div>`;
+    if (inBattle) {
+      const b = document.createElement("button");
+      b.className = "obtn"; b.textContent = "上场";
+      b.onclick = () => switchTo(i);
+      row.appendChild(b);
+    } else if (i > 0) {
+      const b = document.createElement("button");
+      b.className = "obtn"; b.textContent = "设为首发";
+      b.onclick = () => { G.party.unshift(G.party.splice(i, 1)[0]); openParty(false); updateHud(); };
+      row.appendChild(b);
+    }
+    list.appendChild(row);
+  });
+  if (!inBattle && G.box.length) {
+    const note = document.createElement("div");
+    note.className = "pRow";
+    note.innerHTML = `<span class="sp">📦</span><div class="grow">仓库里还有 ${G.box.length} 只宝可梦：${G.box.map(m => DEX[m.name].sp + m.name + " Lv." + m.level).join("、")}</div>`;
+    list.appendChild(note);
+  }
+  $("panel").style.display = "flex";
+}
+
+function openBag() {
+  if (G.state !== "world") return;
+  G.state = "panel";
+  $("panelTitle").textContent = "背包";
+  const list = $("panelList"); list.innerHTML = "";
+  for (const [item, desc] of Object.entries(ITEMS)) {
+    const row = document.createElement("div");
+    row.className = "pRow";
+    row.innerHTML = `<span class="sp">${item === "精灵球" ? "🔴" : item === "伤药" ? "🧪" : "💊"}</span>` +
+      `<div class="grow"><b>${item}</b> ×${G.bag[item]}<br><small>${desc}</small></div>`;
+    if (item !== "精灵球" && G.bag[item] > 0) {
+      const b = document.createElement("button");
+      b.className = "obtn"; b.textContent = "使用";
+      b.onclick = () => {
+        const m = G.party.find(p => p.hp < p.maxHp && p.hp > 0) || G.party[0];
+        if (m.hp >= m.maxHp) { toast("队伍 HP 都是满的！"); return; }
+        G.bag[item]--;
+        m.hp = Math.min(m.maxHp, m.hp + (item === "伤药" ? 40 : 100));
+        updateHud(); openBag2();
+        toast(`${m.name} 恢复了 HP`);
+      };
+      row.appendChild(b);
+    }
+    list.appendChild(row);
+  }
+  $("panel").style.display = "flex";
+}
+function openBag2() { G.state = "world"; openBag(); } // 刷新背包面板
+
+function closePanel() {
+  $("panel").style.display = "none";
+  if (G.state === "panel") G.state = "world";
+}
+
+/* ================= 存档 ================= */
+function saveGame() {
+  if (G.state !== "world") { toast("现在不能存档"); return; }
+  localStorage.setItem("pokemon_save", JSON.stringify(G));
+  toast("✅ 已存档");
+}
+function loadGame() {
+  const raw = localStorage.getItem("pokemon_save");
+  if (!raw) { toast("没有找到存档"); return; }
+  if (G.state === "battle") { toast("战斗中不能读档"); return; }
+  G = JSON.parse(raw);
+  G.state = "world";
+  $("starter").style.display = "none";
+  closePanel();
+  updateHud(); toast("✅ 已读档");
+}
+
+/* ================= 开局 ================= */
+function initStarter() {
+  const row = $("starterRow");
+  [["小火狐", "火属性 · 速度型"], ["水水獭", "水属性 · 均衡型"], ["草叶蛙", "草属性 · 灵活型"]].forEach(([name, desc]) => {
+    const card = document.createElement("div");
+    card.className = "mcard";
+    card.innerHTML = `<div class="sp">${DEX[name].sp}</div><div class="nm">${name}</div><div class="tp">${desc}</div>`;
+    card.onclick = () => {
+      G.party = [makeMon(name, 5)];
+      $("starter").style.display = "none";
+      G.state = "world";
+      updateHud();
+      toast(`你和 ${name} 的冒险开始了！去草丛里转转吧～`, 2600);
+    };
+    row.appendChild(card);
+  });
+  $("starter").style.display = "flex";
+}
+
+initStarter();
+updateHud();
+render();
+</script>
+</body>
+</html>
